@@ -72,7 +72,7 @@ class SkillUploadApplicationServiceTest {
 
     private SkillUploadApplicationService service() {
         return new SkillUploadApplicationService(
-                GENEROUS_PROPERTIES, skillRepository, artifactStorage, tagAssignmentService, auditLog);
+                GENEROUS_PROPERTIES, skillRepository, artifactStorage, tagAssignmentService, auditLog, null);
     }
 
     private Skill sampleExistingSkill(long ownerId) {

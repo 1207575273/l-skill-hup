@@ -17,6 +17,7 @@ import { Spinner } from '../components/Spinner'
 import { useInstallCartStore } from '../hooks/useInstallCartStore'
 import { useCreateInstallBundle } from '../hooks/useInstallMutations'
 import { useInstallClients } from '../hooks/useInstallQueries'
+import { supportsPackageTarget } from '../lib/pluginPackage'
 
 /**
  * 客户端与安装级别的中文展示名。`QuickInstallMenu.tsx` 里有同样一份,但那个文件
@@ -87,10 +88,16 @@ export default function InstallPage() {
     )
   }
 
-  const targetOptions = (clientsQuery.data ?? []).map((target) => ({
+  const hasPlugins = items.some((item) => item.pluginClients?.length)
+  const targets = (clientsQuery.data ?? []).filter((target) =>
+    items.every((item) => supportsPackageTarget(target, item.pluginClients)),
+  )
+  const targetOptions = targets.map((target) => ({
     value: targetKey(target.client, target.scope),
-    label: describeTarget(target),
+    label: hasPlugins ? `${CLIENT_LABELS[target.client]} · 全局` : describeTarget(target),
   }))
+  const activeTarget =
+    targets.find((target) => target.client === client && target.scope === scope) ?? targets[0]
 
   function handleTargetChange(value: string) {
     const parsed = parseTargetKey(value)
@@ -103,7 +110,10 @@ export default function InstallPage() {
       skillId,
       versionId,
     }))
-    createBundle.mutate({ items: bundleItems, client, scope }, { onSuccess: setBundle })
+    if (activeTarget) {
+      const { client, scope } = activeTarget
+      createBundle.mutate({ items: bundleItems, client, scope }, { onSuccess: setBundle })
+    }
   }
 
   return (
@@ -138,10 +148,15 @@ export default function InstallPage() {
         </p>
       )}
 
-      {targetOptions.length > 0 && (
+      {clientsQuery.isSuccess && !activeTarget && (
+        <p className="text-sm text-danger-600 dark:text-danger-400">
+          所选插件没有共同支持的客户端。请移除不兼容的插件后分别生成安装命令。
+        </p>
+      )}
+      {activeTarget && (
         <Select
           label="安装客户端与级别"
-          value={targetKey(client, scope)}
+          value={targetKey(activeTarget.client, activeTarget.scope)}
           onChange={handleTargetChange}
           options={targetOptions}
         />

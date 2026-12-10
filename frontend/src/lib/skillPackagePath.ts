@@ -94,7 +94,7 @@ export function resolvePackageRoot(paths: readonly string[]): string | null {
     return null
   }
   for (const root of roots) {
-    return root
+    return root === '.claude-plugin' || root === '.codex-plugin' ? null : root
   }
   return null // 不可达,仅为满足控制流分析
 }

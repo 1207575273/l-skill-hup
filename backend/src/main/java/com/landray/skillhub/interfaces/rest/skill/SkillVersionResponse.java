@@ -1,6 +1,7 @@
 package com.landray.skillhub.interfaces.rest.skill;
 
 import java.time.Instant;
+import java.util.List;
 
 import com.landray.skillhub.domain.model.SkillVersion;
 
@@ -15,7 +16,8 @@ public record SkillVersionResponse(
         Instant certifiedAt,
         String certifyNote,
         Long createdByUserId,
-        Instant createdAt) {
+        Instant createdAt,
+        List<String> pluginClients) {
 
     public static SkillVersionResponse from(SkillVersion version) {
         return new SkillVersionResponse(
@@ -28,6 +30,7 @@ public record SkillVersionResponse(
                 version.certifiedAt(),
                 version.certifyNote(),
                 version.createdByUserId(),
-                version.createdAt());
+                version.createdAt(),
+                version.packageKind().pluginClientCodes());
     }
 }

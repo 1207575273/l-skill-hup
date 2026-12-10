@@ -2,6 +2,8 @@ package com.landray.skillhub.interfaces.rest.install;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -18,6 +20,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 import javax.sql.DataSource;
 
@@ -35,6 +43,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.landray.skillhub.domain.storage.ArtifactStorage;
+
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 端到端安装链路:真实起应用 + 真实 PostgreSQL + 真实 {@link ArtifactStorage} + 真实 HTTP 往返
@@ -123,6 +133,80 @@ class InstallAndDownloadFlowIntegrationTest {
                         .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void should_publishAndDistributeNativePlugin_when_bothClientManifestsArePresent() throws Exception {
+        String boundary = "skillhub-plugin-test";
+        byte[] pluginZip = buildPluginZip();
+        String part = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"";
+        var request = HttpRequest.newBuilder(URI.create(baseUrl() + "/api/v1/skills"))
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .POST(HttpRequest.BodyPublishers.ofByteArrays(List.of(
+                        (part + "version\"\r\n\r\n2.1.0\r\n" + part + "source\"\r\n\r\nINTERNAL\r\n"
+                                + part + "file\"; filename=\"team-tools.zip\"\r\nContent-Type: application/zip\r\n\r\n")
+                                .getBytes(StandardCharsets.UTF_8),
+                        pluginZip,
+                        ("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8))))
+                .build();
+        HttpResponse<String> published = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+        assertThat(published.statusCode()).as(published.body()).isEqualTo(200);
+        var detail = new JsonMapper().readTree(published.body());
+        long skillId = detail.path("id").asLong();
+        long versionId = detail.path("latestVersion").path("id").asLong();
+        assertThat(detail.path("latestVersion").path("pluginClients").toString())
+                .isEqualTo("[\"claude\",\"codex\"]");
+
+        var download = getBytes("/api/v1/skills/" + skillId + "/versions/2.1.0/download");
+        assertThat(download.statusCode()).isEqualTo(200);
+        Set<String> paths = new TreeSet<>();
+        try (var zip = new ZipInputStream(new ByteArrayInputStream(download.body()))) {
+            for (ZipEntry entry; (entry = zip.getNextEntry()) != null;) {
+                paths.add(entry.getName());
+                if (entry.getName().endsWith("/plugin.json")) {
+                    assertThat(new JsonMapper().readTree(zip.readAllBytes()).path("version").asString())
+                            .isEqualTo("2.1.0");
+                }
+            }
+        }
+        assertThat(paths).contains(
+                "team-tools/.claude-plugin/marketplace.json", "team-tools/.agents/plugins/marketplace.json",
+                "team-tools/agents/reviewer.md", "team-tools/.mcp.json", "team-tools/skills/review/SKILL.md");
+        assertThat(detail.path("latestVersion").path("fileCount").asInt()).isEqualTo(paths.size());
+
+        Fixture fixture = new Fixture(skillId, versionId, sha256Hex(download.body()));
+        assertThat(get("/i/" + createBundle(fixture, "codex", "global") + ".sh").body())
+                .contains("codex plugin add", fixture.sha256(), "'codex'");
+        assertThat(get("/i/" + createBundle(fixture, "claude", "global") + ".ps1").body())
+                .contains("claude plugin install", fixture.sha256(), "-PluginClient 'claude'");
+        HttpResponse<String> unsupported = postJson("/api/v1/bundles",
+                """
+                {"items":[{"skillId":%d,"versionId":%d}],"client":"workbuddy","scope":"global"}
+                """.formatted(skillId, versionId));
+        assertThat(unsupported.statusCode()).isEqualTo(400);
+        assertThat(unsupported.body()).contains("CLIENT_SCOPE_NOT_SUPPORTED");
+    }
+
+    private byte[] buildPluginZip() throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(bytes)) {
+            String manifest = """
+                    {"name":"team-tools","description":"Team tools","version":"1.0.0"}
+                    """;
+            addZipFile(zip, ".claude-plugin/plugin.json", manifest);
+            addZipFile(zip, ".codex-plugin/plugin.json", manifest);
+            addZipFile(zip, ".mcp.json", "{\"mcpServers\":{}}");
+            addZipFile(zip, "agents/reviewer.md", "# Reviewer");
+            addZipFile(zip, "skills/review/SKILL.md", "# Review");
+        }
+        return bytes.toByteArray();
+    }
+
+    private void addZipFile(ZipOutputStream zip, String path, String content) throws Exception {
+        zip.putNextEntry(new ZipEntry("team-tools/" + path));
+        zip.write(content.getBytes(StandardCharsets.UTF_8));
+        zip.closeEntry();
     }
 
     @Test

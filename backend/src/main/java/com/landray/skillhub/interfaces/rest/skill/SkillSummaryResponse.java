@@ -32,7 +32,8 @@ public record SkillSummaryResponse(
          * {@code certification} 就是从 {@code skill.latestVersion()} 取的,多返回一个 id 零查询成本。
          * 不给的话前端只能在每次点击时再发一次请求去查版本列表,平白多一个往返。
          */
-        Long latestVersionId) {
+        Long latestVersionId,
+        List<String> pluginClients) {
 
     public static SkillSummaryResponse from(Skill skill) {
         String certification = skill.latestVersion() == null
@@ -53,6 +54,7 @@ public record SkillSummaryResponse(
                 DeclaredOwnerResponse.from(skill.declaredOwner()),
                 skill.isUnclaimed(),
                 skill.tags().stream().map(SkillTagResponse::from).toList(),
-                latestVersionId);
+                latestVersionId,
+                skill.latestVersion() == null ? List.of() : skill.latestVersion().packageKind().pluginClientCodes());
     }
 }

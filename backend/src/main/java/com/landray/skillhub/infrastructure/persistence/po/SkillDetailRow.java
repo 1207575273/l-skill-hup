@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 
 import com.landray.skillhub.domain.model.Certification;
+import com.landray.skillhub.domain.model.PackageKind;
 import com.landray.skillhub.domain.model.SkillSource;
 import com.landray.skillhub.domain.model.SkillStatus;
 
@@ -52,4 +53,5 @@ public record SkillDetailRow(
         Instant latestVersionCertifiedAt,
         String latestVersionCertifyNote,
         Long latestVersionCreatedByUserId,
-        Instant latestVersionCreatedAt) {}
+        Instant latestVersionCreatedAt,
+        PackageKind latestVersionPackageKind) {}

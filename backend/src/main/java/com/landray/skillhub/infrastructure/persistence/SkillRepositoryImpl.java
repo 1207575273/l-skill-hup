@@ -188,6 +188,7 @@ public class SkillRepositoryImpl implements SkillRepository {
         params.put("readmeContent", draft.readmeContent());
         params.put("certification", draft.certification().name());
         params.put("createdByUserId", draft.createdByUserId());
+        params.put("packageKind", draft.packageKind().name());
         try {
             skillMapper.insertVersion(params);
         } catch (DuplicateKeyException e) {
@@ -306,7 +307,8 @@ public class SkillRepositoryImpl implements SkillRepository {
                         null,
                         null,
                         null,
-                        null);
+                        null,
+                        row.latestVersionPackageKind());
         return new Skill(
                 row.id(),
                 new SkillName(row.name()),
@@ -349,7 +351,8 @@ public class SkillRepositoryImpl implements SkillRepository {
                         row.latestVersionCertifiedAt(),
                         row.latestVersionCertifyNote(),
                         row.latestVersionCreatedByUserId(),
-                        row.latestVersionCreatedAt());
+                        row.latestVersionCreatedAt(),
+                        row.latestVersionPackageKind());
         return new Skill(
                 row.id(),
                 new SkillName(row.name()),
@@ -402,6 +405,7 @@ public class SkillRepositoryImpl implements SkillRepository {
                 row.certifiedAt(),
                 row.certifyNote(),
                 row.createdByUserId(),
-                row.createdAt());
+                row.createdAt(),
+                row.packageKind());
     }
 }

@@ -14,9 +14,13 @@ public class ClientScopeNotSupportedException extends BusinessException {
     private static final String CODE = "CLIENT_SCOPE_NOT_SUPPORTED";
 
     public ClientScopeNotSupportedException(String client, String scope) {
+        this(client, scope, "该客户端与安装级别组合暂不支持: client=" + client + ", scope=" + scope);
+    }
+
+    public ClientScopeNotSupportedException(String client, String scope, String message) {
         super(
                 CODE,
-                "该客户端与安装级别组合暂不支持: client=" + client + ", scope=" + scope,
+                message,
                 DEFAULT_HTTP_STATUS,
                 Map.of("client", String.valueOf(client), "scope", String.valueOf(scope)));
     }

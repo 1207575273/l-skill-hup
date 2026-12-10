@@ -316,7 +316,7 @@ export default function UploadPage() {
       <div>
         <h1 className="text-xl font-semibold text-gray-900 dark:text-gray-100">发布 skill</h1>
         <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-          选文件夹、拖入 zip 或上传单个 SKILL.md,三种方式效果一致,服务端只认 zip 一种入口。
+          上传 Skill 目录、单个 SKILL.md，或带 Claude Code / Codex 原生清单的插件目录和 ZIP。
           {isAnonymous ? ' 未登录也能发布,包会处于"未认领"状态,登录后可认领为自己的。' : ''}
         </p>
       </div>
@@ -349,7 +349,7 @@ export default function UploadPage() {
               onChange={(event) =>
                 setForm((prev) => ({ ...prev, displayName: event.target.value }))
               }
-              hint={`留空时使用 SKILL.md 的 name${
+              hint={`留空时使用包内声明的 name${
                 localPackage.report.parsed ? `(${localPackage.report.parsed.name})` : ''
               }`}
             />

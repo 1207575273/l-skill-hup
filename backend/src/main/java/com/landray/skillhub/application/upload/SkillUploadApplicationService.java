@@ -25,6 +25,7 @@ import com.landray.skillhub.domain.model.SkillName;
 import com.landray.skillhub.domain.model.SkillSource;
 import com.landray.skillhub.domain.model.SkillVersion;
 import com.landray.skillhub.domain.repository.SkillRepository;
+import com.landray.skillhub.domain.service.PluginPackage;
 import com.landray.skillhub.domain.service.SkillPackageValidator;
 import com.landray.skillhub.domain.storage.ArtifactStorage;
 import com.landray.skillhub.shared.exception.AccessDeniedException;
@@ -62,8 +63,9 @@ public class SkillUploadApplicationService {
             SkillRepository skillRepository,
             ArtifactStorage artifactStorage,
             SkillTagAssignmentService tagAssignmentService,
-            AuditLog auditLog) {
-        this.validator = new SkillPackageValidator(uploadProperties.toLimits());
+            AuditLog auditLog,
+            PluginPackage.Json pluginJson) {
+        this.validator = new SkillPackageValidator(uploadProperties.toLimits(), pluginJson);
         this.skillRepository = skillRepository;
         this.artifactStorage = artifactStorage;
         this.tagAssignmentService = tagAssignmentService;
@@ -162,7 +164,7 @@ public class SkillUploadApplicationService {
                 command.curatedTagIds(), command.freeTagNames(), command.actingUserId());
 
         SkillName finalName = resolveFinalNameForNewSkill(parsed);
-        RepackagedArtifact artifact = validator.repackage(parsed, finalName);
+        RepackagedArtifact artifact = validator.repackage(parsed, finalName, version.raw());
         String cardExcerpt = computeCardExcerpt(parsed, artifact);
         String artifactKey = buildArtifactKey(finalName, version, artifact.sha256());
         String displayName =
@@ -222,7 +224,7 @@ public class SkillUploadApplicationService {
                     "新版本号(" + newVersion + ")必须严格大于当前最大版本号(" + currentMax.get() + ")");
         }
 
-        RepackagedArtifact artifact = validator.repackage(parsed, skill.name());
+        RepackagedArtifact artifact = validator.repackage(parsed, skill.name(), newVersion.raw());
         String cardExcerpt = computeCardExcerpt(parsed, artifact);
         String artifactKey = buildArtifactKey(skill.name(), newVersion, artifact.sha256());
         artifactStorage.store(artifactKey, artifact.zipBytes());
@@ -266,7 +268,7 @@ public class SkillUploadApplicationService {
                 parsed.contentDigest(),
                 artifact.sha256(),
                 (long) artifact.zipBytes().length,
-                parsed.fileCount(),
+                artifact.fileCount(),
                 parsed.allowedTools(),
                 artifact.rewrittenSkillMdContent(),
                 parsed.readmeContent(),
@@ -276,7 +278,8 @@ public class SkillUploadApplicationService {
                 null,
                 null,
                 actingUserId,
-                null);
+                null,
+                parsed.packageKind());
     }
 
     /** README 优先,没有则退回改写后的 SKILL.md 全文(业务建模文档 5.6)。 */

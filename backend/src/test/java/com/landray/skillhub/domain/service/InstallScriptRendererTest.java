@@ -56,7 +56,7 @@ class InstallScriptRendererTest {
     }
 
     @Test
-    void should_extractIntoSkillsRootNotIntoSkillDir_when_renderingBash() {
+    void should_extractIntoStagingDir_when_renderingBash() {
         // 制品 zip 的顶层目录**就是 skill name**(5.3 第 10 步:按最终 name 打包,顶层目录 = 最终 name)。
         // 再解压到 $SKILLS_ROOT/$name 就会套成 skills/html-ppt/html-ppt/SKILL.md ——
         // 实测就是这个结果,而这样装出来 Agent 找不到 SKILL.md,skill 等于没装上。
@@ -64,23 +64,23 @@ class InstallScriptRendererTest {
                 bundle(ClientCode.CLAUDE, InstallScope.GLOBAL),
                 List.of(artifact(SkillStatus.PUBLISHED, Certification.NONE, null)), PUBLIC_BASE_URL, 0);
 
-        assertThat(script).contains("unzip -q \"$tmp_file\" -d \"$SKILLS_ROOT\"");
+        assertThat(script).contains("unzip -q \"$tmp_file\" -d \"$stage\"");
         assertThat(script).doesNotContain("-d \"$target_dir\"");
     }
 
     @Test
-    void should_extractIntoSkillsRootNotIntoSkillDir_when_renderingPowerShell() {
+    void should_extractIntoStagingDir_when_renderingPowerShell() {
         String script = InstallScriptRenderer.renderPowerShell(
                 bundle(ClientCode.CLAUDE, InstallScope.GLOBAL),
                 List.of(artifact(SkillStatus.PUBLISHED, Certification.NONE, null)), PUBLIC_BASE_URL, 0);
 
-        assertThat(script).contains("-DestinationPath $SkillsRoot");
+        assertThat(script).contains("-DestinationPath $stage");
         assertThat(script).doesNotContain("-DestinationPath $targetDir");
     }
 
     @Test
     void should_readConfirmationFromTty_when_renderingBash() {
-        // `curl -fsSL <url> | sh` 是文档里给的标准用法,这时脚本的 stdin 是 curl 的管道而不是终端。
+        // `curl -fsSL <url> | bash` 是文档里给的标准用法,这时脚本的 stdin 是 curl 的管道而不是终端。
         // 从 stdin 读确认会立刻拿到 EOF,confirm 为空,于是每次都走"已取消安装" —— 实测就是这样,
         // 用户根本没有机会按 y。必须显式从 /dev/tty 读。
         String script = InstallScriptRenderer.renderBash(
@@ -94,13 +94,13 @@ class InstallScriptRendererTest {
     @Test
     void should_failLoudlyWithUsageHint_when_bashHasNoTty() {
         // 没有 /dev/tty 的真·非交互环境(CI、容器)要**报错退出**,不能静默当成"用户取消"。
-        // 而且要给出能直接抄的写法:`curl | sh` 传不了参数,必须 `sh -s -- --yes`,
+        // 而且要给出能直接抄的写法:`curl | bash` 传不了参数,必须 `bash -s -- --yes`,
         // 这个坑不提示的话没人猜得到。
         String script = InstallScriptRenderer.renderBash(
                 bundle(ClientCode.CLAUDE, InstallScope.GLOBAL),
                 List.of(artifact(SkillStatus.PUBLISHED, Certification.NONE, null)), PUBLIC_BASE_URL, 0);
 
-        assertThat(script).contains("sh -s -- --yes");
+        assertThat(script).contains("bash -s -- --yes");
         assertThat(script).contains("exit 1");
     }
 
@@ -145,7 +145,7 @@ class InstallScriptRendererTest {
                 List.of(artifact(SkillStatus.PUBLISHED, Certification.NONE, null)), PUBLIC_BASE_URL, 0);
 
         assertThat(script).contains(".bak.");
-        assertThat(script).contains("Move-Item -Path $targetDir -Destination $backupDir -Force");
+        assertThat(script).contains("Move-Item -LiteralPath $targetDir -Destination $backupDir");
     }
 
     @Test
@@ -363,7 +363,7 @@ class InstallScriptRendererTest {
                 List.of(artifact(SkillStatus.PUBLISHED, Certification.REVOKED, "有远程执行风险")),
                 PUBLIC_BASE_URL, 0);
 
-        assertThat(script.indexOf("已被撤销")).isLessThan(script.indexOf("确认安装以上 skill"));
+        assertThat(script.indexOf("已被撤销")).isLessThan(script.indexOf("确认安装以上制品"));
     }
 
     @Test
@@ -373,7 +373,7 @@ class InstallScriptRendererTest {
                 List.of(artifact(SkillStatus.PUBLISHED, Certification.REVOKED, "有远程执行风险")),
                 PUBLIC_BASE_URL, 0);
 
-        assertThat(script.indexOf("已被撤销")).isLessThan(script.indexOf("确认安装以上 skill"));
+        assertThat(script.indexOf("已被撤销")).isLessThan(script.indexOf("确认安装以上制品"));
     }
 
     // ---------- 条目在生成安装单之后被物理删除 ----------
@@ -421,6 +421,6 @@ class InstallScriptRendererTest {
                 List.of(artifact(SkillStatus.PUBLISHED, Certification.NONE, null)),
                 PUBLIC_BASE_URL, 1);
 
-        assertThat(script.indexOf("已从平台删除")).isLessThan(script.indexOf("确认安装以上 skill"));
+        assertThat(script.indexOf("已从平台删除")).isLessThan(script.indexOf("确认安装以上制品"));
     }
 }

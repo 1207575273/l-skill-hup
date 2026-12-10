@@ -19,7 +19,8 @@
         sv.size_bytes            AS size_bytes,
         s.status                 AS skill_status,
         sv.certification         AS certification,
-        sv.certify_note          AS certify_note
+        sv.certify_note          AS certify_note,
+        sv.package_kind          AS package_kind
     </sql>
 
     <select id="selectBySkillIdAndVersion"

@@ -18,7 +18,15 @@ public record SkillArtifact(
         long sizeBytes,
         SkillStatus skillStatus,
         Certification certification,
-        String certifyNote) {
+        String certifyNote,
+        PackageKind packageKind) {
+
+    public SkillArtifact(
+            Long skillVersionId, Long skillId, String skillName, String version, String artifactKey, String sha256,
+            long sizeBytes, SkillStatus skillStatus, Certification certification, String certifyNote) {
+        this(skillVersionId, skillId, skillName, version, artifactKey, sha256, sizeBytes, skillStatus,
+                certification, certifyNote, PackageKind.SKILL);
+    }
 
     public boolean isRevoked() {
         return certification == Certification.REVOKED;

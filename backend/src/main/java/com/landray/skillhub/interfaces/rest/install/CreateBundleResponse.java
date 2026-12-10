@@ -23,7 +23,7 @@ public record CreateBundleResponse(
                 ? result.publicBaseUrl().substring(0, result.publicBaseUrl().length() - 1)
                 : result.publicBaseUrl();
         String powerShellCommand = "irm " + base + "/i/" + result.token() + ".ps1 | iex";
-        String bashCommand = "curl -fsSL " + base + "/i/" + result.token() + ".sh | sh";
+        String bashCommand = "curl -fsSL " + base + "/i/" + result.token() + ".sh | bash";
         return new CreateBundleResponse(
                 result.token(), result.expiresAt(), result.client(), result.scope(), powerShellCommand,
                 bashCommand);

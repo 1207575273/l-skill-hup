@@ -239,6 +239,7 @@ export interface TagGovernanceConflictDetails {
  * 服务端已回落成 `'NONE'`(见 `SkillSummaryResponse.from`),前端不需要也不能自己再判断一次。
  */
 export interface SkillSummary {
+  readonly pluginClients?: ClientCode[]
   readonly id: number
   readonly name: string
   readonly displayName: string
@@ -308,6 +309,7 @@ export interface ManagedSkill {
  * (`skillMdContent` / `readmeContent` / `changelog` / `allowedTools` 只有详情场景才 SELECT)。
  */
 export interface SkillVersionSummary {
+  readonly pluginClients?: ClientCode[]
   readonly id: number
   readonly version: string
   readonly sizeBytes: number
@@ -339,6 +341,7 @@ export interface CertifyVersionRequest {
  * 二选一渲染,服务端不预先合并成一个字段。
  */
 export interface SkillVersionDetail {
+  readonly pluginClients?: ClientCode[]
   readonly id: number
   readonly version: string
   readonly sizeBytes: number

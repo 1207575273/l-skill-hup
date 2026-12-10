@@ -3,6 +3,7 @@ package com.landray.skillhub.infrastructure.persistence.po;
 import java.time.Instant;
 
 import com.landray.skillhub.domain.model.Certification;
+import com.landray.skillhub.domain.model.PackageKind;
 import com.landray.skillhub.domain.model.SkillStatus;
 
 /**
@@ -43,4 +44,5 @@ public record SkillListRow(
         String declaredOwnerEmployeeNo,
         Long latestVersionId,
         String latestVersionVersion,
-        Certification latestVersionCertification) {}
+        Certification latestVersionCertification,
+        PackageKind latestVersionPackageKind) {}

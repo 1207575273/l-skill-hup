@@ -52,6 +52,7 @@ public class SkillArtifactRepositoryImpl implements SkillArtifactRepository {
                 row.sizeBytes(),
                 row.skillStatus(),
                 row.certification(),
-                row.certifyNote());
+                row.certifyNote(),
+                row.packageKind());
     }
 }

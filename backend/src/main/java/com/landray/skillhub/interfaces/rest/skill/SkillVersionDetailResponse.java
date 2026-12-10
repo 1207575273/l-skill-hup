@@ -30,7 +30,8 @@ public record SkillVersionDetailResponse(
         String certifyNote,
         Long createdByUserId,
         Instant createdAt,
-        List<SkillVersionFileResponse> files) {
+        List<SkillVersionFileResponse> files,
+        List<String> pluginClients) {
 
     public static SkillVersionDetailResponse from(SkillVersion version) {
         return from(version, List.of());
@@ -55,6 +56,7 @@ public record SkillVersionDetailResponse(
                 version.certifyNote(),
                 version.createdByUserId(),
                 version.createdAt(),
-                files.stream().map(SkillVersionFileResponse::from).toList());
+                files.stream().map(SkillVersionFileResponse::from).toList(),
+                version.packageKind().pluginClientCodes());
     }
 }

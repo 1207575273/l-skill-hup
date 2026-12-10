@@ -1,10 +1,10 @@
 # skill-hub
 
-团队内部的 Agent Skill 分发平台,解决 skill 在团队里的流通问题。
+团队内部的 Agent Skill 与原生插件分发平台，支持发布版本、下载 ZIP 和生成安装命令。
 
-一句话链路:**门户网站选 skill -> 服务端渲染安装脚本 -> 本地一条命令装进 Claude Code / Codex / WorkBuddy 的 skills 目录**。
+门户选择制品后，服务端生成带 SHA-256 校验的安装命令。Skill 安装到客户端的技能目录，原生插件通过对应 CLI 注册到本地插件市场。
 
-本地那一侧没有常驻程序,不装 CLI、不发二进制 —— 就是服务端动态渲染的一段 `.ps1` / `.sh`,零安装零依赖。
+安装脚本提供 PowerShell 和 Bash 两种格式。原生插件安装需要用户已安装目标客户端的 CLI。
 
 ## 支持的客户端
 
@@ -17,6 +17,35 @@
 | WorkBuddy | `~/.workbuddy/skills/` | 待本地实测确认 |
 
 项目级安装不需要服务端知道你的项目路径:用户 cd 到项目目录再跑脚本,脚本按当前工作目录落盘,写入前打印目标路径并要求确认。
+
+## 发布和安装原生插件
+
+上传 ZIP 或选择插件根目录。Claude Code 插件使用 `.claude-plugin/plugin.json`，Codex 插件使用 `.codex-plugin/plugin.json`。同时支持两端时保留两份清单，并声明相同的 `name`。根目录可附带 `README.md`，用于展示使用说明。
+
+| 客户端 | 随插件加载的组件 | 安装作用域 |
+| --- | --- | --- |
+| Claude Code | `agents/*.md`、`.mcp.json` 或清单声明的 MCP 配置、`skills/*/SKILL.md` | 用户级 |
+| Codex | 清单声明的 `skills`、`mcpServers` 等原生组件 | 用户级 |
+
+Codex 的自定义 Agent 定义可随 ZIP 分发。按插件说明把审核后的 TOML 放入 `~/.codex/agents/` 或项目的 `.codex/agents/`，由 Codex 的自定义 Agent 机制加载。
+
+例如，双端插件可使用以下目录：
+
+```text
+team-tools/
+├── .claude-plugin/plugin.json
+├── .codex-plugin/plugin.json
+├── .mcp.json
+├── agents/reviewer.md
+├── skills/review/SKILL.md
+└── README.md
+```
+
+两份清单都声明 `"name": "team-tools"`。Codex 清单可增加 `"skills": "./skills"` 和 `"mcpServers": "./.mcp.json"`。服务端按门户的最终名称和版本生成制品及本地市场清单。请在插件里使用相对资源路径，避免写死插件的安装路径。
+
+- **快速接入**：选择兼容客户端，在本机运行门户生成的命令。插件市场的源目录保存在 `~/.skillhub/plugins/<客户端>/<名称>/`，安装后按客户端提示重启或重载插件。
+- **下载后安装**：解压 ZIP 并保留解压目录。Claude Code 可运行 `claude plugin marketplace add "<绝对路径>/team-tools"` 和 `claude plugin install team-tools@skillhub-team-tools --scope user`。Codex 可运行 `codex plugin marketplace add "<绝对路径>/team-tools"` 和 `codex plugin add team-tools@skillhub-team-tools`。
+- **部署配置**：`INSTALL_PUBLIC_BASE_URL` 设为安装者可访问且包含 `/skillhub` 的站点地址。MCP 服务所需凭证由安装者在客户端配置。
 
 ## 技术栈
 

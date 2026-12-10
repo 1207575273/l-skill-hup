@@ -169,6 +169,7 @@ export default function SkillListPage() {
       skillId: skill.id,
       versionId: skill.latestVersionId,
       skillDisplayName: skill.displayName,
+      ...(skill.pluginClients?.length ? { pluginClients: skill.pluginClients } : {}),
     })
   }
 
@@ -237,7 +238,9 @@ export default function SkillListPage() {
                 <SkillCard
                   skill={skill}
                   detailHref={`/skills/${skill.id}`}
-                  quickInstallMenu={<QuickInstallMenu skillId={skill.id} />}
+                  quickInstallMenu={
+                    <QuickInstallMenu skillId={skill.id} pluginClients={skill.pluginClients} />
+                  }
                   inInstallCart={cartSkillIds.has(skill.id)}
                   onToggleInstallCart={() => handleToggleInstallCart(skill)}
                 />

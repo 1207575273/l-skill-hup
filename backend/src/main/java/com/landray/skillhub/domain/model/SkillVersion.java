@@ -34,7 +34,18 @@ public record SkillVersion(
         Instant certifiedAt,
         String certifyNote,
         Long createdByUserId,
-        Instant createdAt) {
+        Instant createdAt,
+        PackageKind packageKind) {
+
+    public SkillVersion(
+            Long id, Long skillId, String version, String artifactKey, String contentDigest, String sha256,
+            long sizeBytes, int fileCount, List<String> allowedTools, String skillMdContent, String readmeContent,
+            String changelog, Certification certification, Long certifiedByUserId, Instant certifiedAt,
+            String certifyNote, Long createdByUserId, Instant createdAt) {
+        this(id, skillId, version, artifactKey, contentDigest, sha256, sizeBytes, fileCount, allowedTools,
+                skillMdContent, readmeContent, changelog, certification, certifiedByUserId, certifiedAt,
+                certifyNote, createdByUserId, createdAt, PackageKind.SKILL);
+    }
 
     public boolean isCertified() {
         return certification == Certification.CERTIFIED;

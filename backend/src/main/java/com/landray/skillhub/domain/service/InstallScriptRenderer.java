@@ -6,6 +6,7 @@ import java.util.regex.Pattern;
 
 import com.landray.skillhub.domain.model.InstallBundle;
 import com.landray.skillhub.domain.model.InstallScope;
+import com.landray.skillhub.domain.model.PackageKind;
 import com.landray.skillhub.domain.model.SkillArtifact;
 import com.landray.skillhub.domain.model.SkillName;
 
@@ -52,6 +53,11 @@ public final class InstallScriptRenderer {
         script.append(")\n\n");
         script.append("$ErrorActionPreference = 'Stop'\n\n");
         script.append(powerShellSkillsRoot(bundle)).append('\n');
+        if (hasPlugins(artifacts)) {
+            script.append("$PluginRoot = Join-Path $HOME '.skillhub/plugins/")
+                    .append(bundle.client().apiCode()).append("'\n");
+            script.append("Write-Host (\"插件市场目录: {0}\" -f $PluginRoot)\n");
+        }
         script.append("Write-Host (\"目标目录: {0}\" -f $SkillsRoot)\n\n");
         // 警示与撤销闸门必须排在确认提示之前。否则带 -Force 运行时,用户是先按下 y 确认、之后才看到
         // "这个 skill 的认证已被撤销" —— 那次确认就是不知情的,而认证撤销恰恰是唯一覆盖内容语义的信号。
@@ -60,7 +66,7 @@ public final class InstallScriptRenderer {
         appendDeletedNoticePowerShell(script, deletedItemCount);
 
         script.append("if (-not $Yes) {\n");
-        script.append("    $confirm = Read-Host '确认安装以上 skill 到该目录? [y/N]'\n");
+        script.append("    $confirm = Read-Host '确认安装以上制品到所示目录? [y/N]'\n");
         script.append("    if ($confirm -ne 'y' -and $confirm -ne 'Y') {\n");
         script.append("        Write-Host '已取消安装'\n");
         script.append("        exit 0\n");
@@ -78,8 +84,11 @@ public final class InstallScriptRenderer {
                     .append(" -Sha256 ")
                     .append(quotePs(lowerCaseSha256(artifact)))
                     .append(" -DownloadUrl ")
-                    .append(quotePs(downloadUrl(publicBaseUrl, artifact)))
-                    .append('\n');
+                    .append(quotePs(downloadUrl(publicBaseUrl, artifact)));
+            if (artifact.packageKind() != PackageKind.SKILL) {
+                script.append(" -PluginClient ").append(quotePs(bundle.client().apiCode()));
+            }
+            script.append('\n');
         }
 
         script.append("\nWrite-Host '全部安装完成' -ForegroundColor Green\n");
@@ -104,6 +113,11 @@ public final class InstallScriptRenderer {
         script.append("  esac\n");
         script.append("done\n\n");
         script.append(bashSkillsRoot(bundle)).append('\n');
+        if (hasPlugins(artifacts)) {
+            script.append("PLUGIN_ROOT=\"$HOME/.skillhub/plugins/")
+                    .append(bundle.client().apiCode()).append("\"\n");
+            script.append("echo \"插件市场目录: $PLUGIN_ROOT\"\n");
+        }
         script.append("echo \"目标目录: $SKILLS_ROOT\"\n\n");
         // 顺序理由同 renderPowerShell:确认必须是知情的确认。
         appendRevokedGuardBash(script, artifacts);
@@ -112,7 +126,7 @@ public final class InstallScriptRenderer {
 
         // 确认必须从 /dev/tty 读,不能从 stdin 读。
         //
-        // 文档给的标准用法是 `curl -fsSL <url> | sh`,这时脚本的 stdin 是 curl 的管道 ——
+        // 文档给的标准用法是 `curl -fsSL <url> | bash`,这时脚本的 stdin 是 curl 的管道 ——
         // `read` 立刻拿到 EOF,confirm 恒为空,于是**每一次都走"已取消安装"**,用户根本没有机会按 y。
         // 实测就是这个症状,而且极具误导性:看起来像是脚本认为你拒绝了,其实是它压根没问。
         //
@@ -122,14 +136,14 @@ public final class InstallScriptRenderer {
         // 提示也写到 /dev/tty:stdout 可能被重定向,那时提示会跟着进文件,用户对着空白光标不知道在等什么。
         script.append("if [ \"$YES\" -ne 1 ]; then\n");
         script.append("  if [ -e /dev/tty ]; then\n");
-        script.append("    printf '确认安装以上 skill 到该目录? [y/N] ' > /dev/tty\n");
+        script.append("    printf '确认安装以上制品到所示目录? [y/N] ' > /dev/tty\n");
         script.append("    read -r confirm < /dev/tty\n");
         script.append("  else\n");
         // 没有终端是**装不了**,不是"用户取消",所以 exit 1。静默 exit 0 会让 CI 里安装没发生却当成功。
-        // 顺带把正确写法直接给出来:`curl | sh` 传不进参数(sh 会把 --yes 当文件名),
-        // 必须写成 `sh -s -- --yes`,不提示没人猜得到。
+        // 顺带把正确写法直接给出来:`curl | bash` 传不进参数(sh 会把 --yes 当文件名),
+        // 必须写成 `bash -s -- --yes`,不提示没人猜得到。
         script.append("    echo '当前环境没有终端,无法交互确认。'\n");
-        script.append("    echo '如确认安装,改用: curl -fsSL <本脚本地址> | sh -s -- --yes'\n");
+        script.append("    echo '如确认安装,改用: curl -fsSL <本脚本地址> | babash -s -- --yes'\n");
         script.append("    exit 1\n");
         script.append("  fi\n");
         script.append("  if [ \"$confirm\" != 'y' ] && [ \"$confirm\" != 'Y' ]; then\n");
@@ -149,8 +163,11 @@ public final class InstallScriptRenderer {
                     .append(' ')
                     .append(quoteSh(lowerCaseSha256(artifact)))
                     .append(' ')
-                    .append(quoteSh(downloadUrl(publicBaseUrl, artifact)))
-                    .append('\n');
+                    .append(quoteSh(downloadUrl(publicBaseUrl, artifact)));
+            if (artifact.packageKind() != PackageKind.SKILL) {
+                script.append(' ').append(quoteSh(bundle.client().apiCode()));
+            }
+            script.append('\n');
         }
 
         script.append("\necho '全部安装完成'\n");
@@ -160,13 +177,20 @@ public final class InstallScriptRenderer {
     private static final String POWERSHELL_INSTALL_FUNCTION =
             """
             function Install-OneSkill {
-                param($Name, $Version, $Sha256, $DownloadUrl)
+                param($Name, $Version, $Sha256, $DownloadUrl, $PluginClient)
+                $root = $SkillsRoot
+                if ($PluginClient) {
+                    $root = $PluginRoot
+                    $cli = if ($PluginClient -eq 'claude') { 'claude' } else { 'codex' }
+                    Get-Command $cli -ErrorAction Stop | Out-Null
+                }
 
                 # 后缀必须是 .zip:Expand-Archive 按扩展名判断格式,拿到 .tmp 会直接报
                 # ".tmp 不是支持的存档文件格式"。[System.IO.Path]::GetTempFileName() 给的正是 .tmp,
                 # 所以这里自己拼路径而不是用它。顺带避开它的两个毛病:它会真的创建一个空文件
                 # (紧接着就被 -OutFile 覆盖,白做一次 IO),以及 TEMP 目录里堆到 65535 个 tmp 文件时会抛异常。
                 $tempFile = Join-Path ([System.IO.Path]::GetTempPath()) ("skillhub-" + [guid]::NewGuid().ToString('N') + ".zip")
+                $stage = $null
                 try {
                     Invoke-WebRequest -Uri $DownloadUrl -OutFile $tempFile -UseBasicParsing
 
@@ -176,55 +200,94 @@ public final class InstallScriptRenderer {
                         exit 1
                     }
 
-                    $targetDir = Join-Path $SkillsRoot $Name
-                    if (Test-Path $targetDir) {
-                        $backupDir = "$targetDir.bak.$(Get-Date -Format 'yyyyMMddHHmmss')"
+                    New-Item -ItemType Directory -Force -Path $root | Out-Null
+                    $targetDir = Join-Path $root $Name
+                    $stage = Join-Path $root (".stage-" + [guid]::NewGuid().ToString('N'))
+                    Expand-Archive -Path $tempFile -DestinationPath $stage
+                    $stagedDir = Join-Path $stage $Name
+                    if (-not (Test-Path -LiteralPath $stagedDir -PathType Container)) {
+                        throw "制品包缺少目录: $Name"
+                    }
+                    if (Test-Path -LiteralPath $targetDir) {
+                        $backupDir = "$targetDir.bak.$(Get-Date -Format 'yyyyMMddHHmmss').$(Split-Path -Leaf $stage)"
                         Write-Host "目标目录已存在,备份为: $backupDir"
-                        Move-Item -Path $targetDir -Destination $backupDir -Force
+                        Move-Item -LiteralPath $targetDir -Destination $backupDir
                     }
 
-                    # 解压到 $SkillsRoot 而不是 $targetDir,理由同 bash 侧:zip 顶层目录就是 skill name,
-                    # 解到 $targetDir 会套成 skills/foo/foo/SKILL.md。
-                    Expand-Archive -Path $tempFile -DestinationPath $SkillsRoot -Force
+                    Move-Item -LiteralPath $stagedDir -Destination $targetDir
+                    if ($PluginClient) {
+                        if ($PluginClient -eq 'claude') {
+                            & claude plugin marketplace add $targetDir
+                            if ($LASTEXITCODE -ne 0) { throw 'Claude Code 插件市场注册失败' }
+                            & claude plugin install "$Name@skillhub-$Name" --scope user
+                        } else {
+                            & codex plugin marketplace add $targetDir
+                            if ($LASTEXITCODE -ne 0) { throw 'Codex 插件市场注册失败' }
+                            & codex plugin add "$Name@skillhub-$Name"
+                        }
+                        if ($LASTEXITCODE -ne 0) { throw "插件安装失败: $Name" }
+                    }
                     Write-Host "已安装: $Name@$Version -> $targetDir" -ForegroundColor Green
                 } finally {
-                    Remove-Item -Path $tempFile -ErrorAction SilentlyContinue
+                    Remove-Item -LiteralPath $tempFile -ErrorAction SilentlyContinue
+                    if ($stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
                 }
             }""";
 
     private static final String BASH_INSTALL_FUNCTION =
             """
-            install_one_skill() {
+            install_one_skill() (
               local name="$1" version="$2" expected_sha256="$3" download_url="$4"
-              local tmp_file
+              local plugin_client="${5:-}" root="$SKILLS_ROOT"
+              if [ -n "$plugin_client" ]; then
+                root="$PLUGIN_ROOT"
+                command -v "$plugin_client" >/dev/null || { echo "请先安装 $plugin_client CLI"; exit 1; }
+              fi
+              stage=''
               tmp_file="$(mktemp)"
-              trap 'rm -f "$tmp_file"' RETURN
+              trap 'rm -f "$tmp_file"; if [ -n "$stage" ]; then rm -rf "$stage"; fi' EXIT
 
               curl -fsSL -o "$tmp_file" "$download_url"
 
               local actual_sha256
-              actual_sha256="$(sha256sum "$tmp_file" | awk '{print $1}')"
+              if command -v sha256sum >/dev/null; then
+                actual_sha256="$(sha256sum "$tmp_file" | awk '{print $1}')"
+              else
+                actual_sha256="$(shasum -a 256 "$tmp_file" | awk '{print $1}')"
+              fi
               if [ "$actual_sha256" != "$expected_sha256" ]; then
                 echo "sha256 校验失败,已中止安装: $name (期望 $expected_sha256, 实际 $actual_sha256)"
                 exit 1
               fi
 
-              local target_dir="$SKILLS_ROOT/$name"
-              if [ -e "$target_dir" ]; then
-                local backup_dir
-                backup_dir="$target_dir.bak.$(date +%Y%m%d%H%M%S)"
+              mkdir -p "$root"
+              stage="$(mktemp -d "$root/.stage.XXXXXX")"
+              unzip -q "$tmp_file" -d "$stage"
+              if [ ! -d "$stage/$name" ]; then
+                echo "制品包缺少目录: $name"
+                exit 1
+              fi
+
+              local target_dir="$root/$name"
+              if [ -e "$target_dir" ] || [ -L "$target_dir" ]; then
+                local backup_dir="$target_dir.bak.$(date +%Y%m%d%H%M%S).${stage##*/}"
                 echo "目标目录已存在,备份为: $backup_dir"
                 mv "$target_dir" "$backup_dir"
               fi
 
-              # 解压到 SKILLS_ROOT 而不是 target_dir:制品 zip 的顶层目录**就是 skill name**
-              # (5.3 第 10 步:按最终 name 打包,顶层目录 = 最终 name),解到 target_dir 会套成
-              # skills/foo/foo/SKILL.md,而那样 Agent 找不到 SKILL.md,等于没装上。
-              # 也不需要 mkdir target_dir —— unzip 会按 zip 里的目录结构自己建。
-              mkdir -p "$SKILLS_ROOT"
-              unzip -q "$tmp_file" -d "$SKILLS_ROOT"
+              mv "$stage/$name" "$target_dir"
+              case "$plugin_client" in
+                claude)
+                  claude plugin marketplace add "$target_dir"
+                  claude plugin install "$name@skillhub-$name" --scope user
+                  ;;
+                codex)
+                  codex plugin marketplace add "$target_dir"
+                  codex plugin add "$name@skillhub-$name"
+                  ;;
+              esac
               echo "已安装: $name@$version -> $target_dir"
-            }""";
+            )""";
 
     private static void appendRevokedGuardPowerShell(StringBuilder script, List<SkillArtifact> artifacts) {
         List<SkillArtifact> revoked = artifacts.stream().filter(SkillArtifact::isRevoked).toList();
@@ -322,6 +385,10 @@ public final class InstallScriptRenderer {
         if (!unlisted.isEmpty()) {
             script.append('\n');
         }
+    }
+
+    private static boolean hasPlugins(List<SkillArtifact> artifacts) {
+        return artifacts.stream().anyMatch(artifact -> artifact.packageKind() != PackageKind.SKILL);
     }
 
     private static String powerShellSkillsRoot(InstallBundle bundle) {

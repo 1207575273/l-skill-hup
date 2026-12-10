@@ -19,7 +19,7 @@ class CreateBundleResponseTest {
         CreateBundleResponse response = CreateBundleResponse.from(result);
 
         assertThat(response.powerShellCommand()).isEqualTo("irm http://localhost:18080/skillhub/i/tok123.ps1 | iex");
-        assertThat(response.bashCommand()).isEqualTo("curl -fsSL http://localhost:18080/skillhub/i/tok123.sh | sh");
+        assertThat(response.bashCommand()).isEqualTo("curl -fsSL http://localhost:18080/skillhub/i/tok123.sh | bash");
     }
 
     @Test
@@ -31,6 +31,6 @@ class CreateBundleResponseTest {
         CreateBundleResponse response = CreateBundleResponse.from(result);
 
         assertThat(response.powerShellCommand()).isEqualTo("irm http://localhost:18080/skillhub/i/tok123.ps1 | iex");
-        assertThat(response.bashCommand()).isEqualTo("curl -fsSL http://localhost:18080/skillhub/i/tok123.sh | sh");
+        assertThat(response.bashCommand()).isEqualTo("curl -fsSL http://localhost:18080/skillhub/i/tok123.sh | bash");
     }
 }

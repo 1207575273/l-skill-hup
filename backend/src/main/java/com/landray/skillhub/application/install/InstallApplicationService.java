@@ -16,9 +16,11 @@ import org.springframework.transaction.annotation.Transactional;
 import com.landray.skillhub.domain.exception.ClientScopeNotSupportedException;
 import com.landray.skillhub.domain.exception.InstallBundleExpiredException;
 import com.landray.skillhub.domain.exception.InstallBundleItemsGoneException;
+import com.landray.skillhub.domain.model.ClientCode;
 import com.landray.skillhub.domain.model.ClientTarget;
 import com.landray.skillhub.domain.model.InstallBundle;
 import com.landray.skillhub.domain.model.InstallItem;
+import com.landray.skillhub.domain.model.InstallScope;
 import com.landray.skillhub.domain.model.SkillArtifact;
 import com.landray.skillhub.domain.repository.InstallBundleRepository;
 import com.landray.skillhub.domain.repository.SkillArtifactRepository;
@@ -90,6 +92,7 @@ public class InstallApplicationService {
         List<Long> versionIds = items.stream().map(InstallItem::versionId).distinct().toList();
         List<SkillArtifact> resolved = skillArtifactRepository.findByVersionIds(versionIds);
         validateItemsResolvable(items, resolved);
+        validatePluginTargets(resolved, target.client(), target.scope());
 
         Instant now = Instant.now();
         InstallBundle bundle = InstallBundle.create(
@@ -166,6 +169,7 @@ public class InstallApplicationService {
                     ordered.size());
         }
 
+        validatePluginTargets(ordered, bundle.client(), bundle.scope());
         auditRevokedHits(token, clientIp, ordered);
 
         String content = renderFunction.render(bundle, ordered, installProperties.publicBaseUrl(), deletedItemCount);
@@ -209,6 +213,16 @@ public class InstallApplicationService {
                         SKILL_VERSION_NOT_FOUND_CODE,
                         "skill 版本不存在或与 skillId 不匹配, skillId=" + item.skillId() + ", versionId="
                                 + item.versionId());
+            }
+        }
+    }
+
+    private void validatePluginTargets(List<SkillArtifact> artifacts, ClientCode client, InstallScope scope) {
+        for (SkillArtifact artifact : artifacts) {
+            var clients = artifact.packageKind().pluginClients();
+            if (!clients.isEmpty() && (scope != InstallScope.GLOBAL || !clients.contains(client))) {
+                throw new ClientScopeNotSupportedException(client.apiCode(), scope.apiCode(),
+                        "插件 " + artifact.skillName() + " 仅支持其清单声明的客户端全局安装");
             }
         }
     }

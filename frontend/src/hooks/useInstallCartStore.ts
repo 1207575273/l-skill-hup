@@ -22,6 +22,7 @@ import type { ClientCode, InstallBundleItem, ScopeCode } from '../api/types'
  */
 export interface InstallCartItem extends InstallBundleItem {
   readonly skillDisplayName: string
+  readonly pluginClients?: readonly ClientCode[]
 }
 
 interface InstallCartState {

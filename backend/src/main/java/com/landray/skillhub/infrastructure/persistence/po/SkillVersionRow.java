@@ -3,6 +3,7 @@ package com.landray.skillhub.infrastructure.persistence.po;
 import java.time.Instant;
 
 import com.landray.skillhub.domain.model.Certification;
+import com.landray.skillhub.domain.model.PackageKind;
 
 /**
  * {@code SkillMapper.selectVersionsBySkillId} 的一行,用于 {@code GET /skills/{id}/versions}。
@@ -20,4 +21,5 @@ public record SkillVersionRow(
         Instant certifiedAt,
         String certifyNote,
         Long createdByUserId,
-        Instant createdAt) {}
+        Instant createdAt,
+        PackageKind packageKind) {}

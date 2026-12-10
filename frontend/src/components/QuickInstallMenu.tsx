@@ -4,6 +4,7 @@ import type { ClientTarget, InstallBundleResult } from '../api/types'
 import { useCreateInstallBundle } from '../hooks/useInstallMutations'
 import { useInstallClients } from '../hooks/useInstallQueries'
 import { useSkillVersions } from '../hooks/useSkillQueries'
+import { supportsPackageTarget } from '../lib/pluginPackage'
 import { Button } from './Button'
 import { CommandBlock } from './CommandBlock'
 import { Modal } from './Modal'
@@ -33,6 +34,7 @@ export interface QuickInstallMenuProps {
    * 详情页让用户选了历史版本时传它;列表卡片不传 —— 列表项里本来就没有版本 id。
    */
   readonly versionId?: number
+  readonly pluginClients?: readonly ClientTarget['client'][]
 }
 
 /** 客户端与安装级别的中文展示名。适配表本身来自 `GET /clients`,这里只负责把 code 翻成人话。 */
@@ -53,7 +55,7 @@ function describeTarget(target: ClientTarget): string {
   return `${client} · ${scope}`
 }
 
-export function QuickInstallMenu({ skillId, versionId }: QuickInstallMenuProps) {
+export function QuickInstallMenu({ skillId, versionId, pluginClients }: QuickInstallMenuProps) {
   const [open, setOpen] = useState(false)
   const [bundle, setBundle] = useState<InstallBundleResult | null>(null)
 
@@ -65,6 +67,10 @@ export function QuickInstallMenu({ skillId, versionId }: QuickInstallMenuProps) 
   // 版本列表按 created_at DESC, id DESC 排(SkillMapper.xml 的 selectVersionsBySkillId),
   // 所以第一条就是最新版本 —— 这是读 SQL 确认的,不是假设。
   const effectiveVersionId = versionId ?? versionsQuery.data?.[0]?.id ?? null
+  const packageClients = pluginClients ?? versionsQuery.data?.[0]?.pluginClients
+  const targets = clientsQuery.data?.filter((target) =>
+    supportsPackageTarget(target, packageClients),
+  )
 
   function handlePick(target: ClientTarget) {
     if (effectiveVersionId === null) {
@@ -137,7 +143,7 @@ export function QuickInstallMenu({ skillId, versionId }: QuickInstallMenuProps) 
             所以这里不需要、也不该自己判断哪些能装 —— 猜路径是明令禁止的。
           */}
           {!loading && effectiveVersionId !== null
-            ? clientsQuery.data?.map((target) => (
+            ? targets?.map((target) => (
                 <button
                   key={`${target.client}-${target.scope}`}
                   type="button"
@@ -147,7 +153,7 @@ export function QuickInstallMenu({ skillId, versionId }: QuickInstallMenuProps) 
                 >
                   <span className="block">{describeTarget(target)}</span>
                   <span className="block text-xs text-gray-500 dark:text-gray-400">
-                    {target.skillsSubDir}
+                    {packageClients?.length ? '原生插件市场' : target.skillsSubDir}
                   </span>
                 </button>
               ))

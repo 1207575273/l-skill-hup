@@ -224,3 +224,27 @@ describe('validateSkillPackage — 体积与数量上限', () => {
     expect(report.violations.some((v) => v.code === 'COMPRESSION_RATIO_TOO_HIGH')).toBe(false)
   })
 })
+
+describe('validateSkillPackage — 原生插件', () => {
+  it('接受带两种客户端清单和 MCP 配置的目录，无需顶层 SKILL.md', async () => {
+    const manifest = JSON.stringify({ name: 'team-tools', description: '团队工具插件' })
+    const report = await validateSkillPackage([
+      createTextEntry('team-tools/.claude-plugin/plugin.json', manifest),
+      createTextEntry('team-tools/.codex-plugin/plugin.json', manifest),
+      createTextEntry('team-tools/.mcp.json', '{"mcpServers":{}}'),
+    ])
+
+    expect(report.valid).toBe(true)
+    expect(report.root).toBe('team-tools')
+    expect(report.parsed?.name).toBe('team-tools')
+  })
+
+  it('保留只有清单文件的插件根目录，并报告无效的 JSON', async () => {
+    const report = await validateSkillPackage([
+      createTextEntry('.codex-plugin/plugin.json', '{invalid'),
+    ])
+
+    expect(report.root).toBeNull()
+    expect(report.violations).toMatchObject([{ code: 'PLUGIN_MANIFEST_INVALID' }])
+  })
+})

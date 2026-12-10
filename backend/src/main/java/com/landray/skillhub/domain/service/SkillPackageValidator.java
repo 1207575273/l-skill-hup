@@ -8,11 +8,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -26,6 +29,7 @@ import org.yaml.snakeyaml.error.YAMLException;
 
 import com.landray.skillhub.domain.exception.SkillPackageInvalidException;
 import com.landray.skillhub.domain.model.AllowedToolsParser;
+import com.landray.skillhub.domain.model.PackageKind;
 import com.landray.skillhub.domain.model.ParsedSkillPackage;
 import com.landray.skillhub.domain.model.RepackagedArtifact;
 import com.landray.skillhub.domain.model.Sha256;
@@ -104,9 +108,15 @@ public final class SkillPackageValidator {
     private static final int BUFFER_SIZE = 8192;
 
     private final UploadLimits limits;
+    private final PluginPackage.Json pluginJson;
 
     public SkillPackageValidator(UploadLimits limits) {
+        this(limits, null);
+    }
+
+    public SkillPackageValidator(UploadLimits limits, PluginPackage.Json pluginJson) {
         this.limits = Objects.requireNonNull(limits, "limits 不能为空");
+        this.pluginJson = pluginJson;
     }
 
     /** 第 1~7 步:流式解压 + 全部安全与结构校验 + 算 content_digest。改名之前,frontmatter 还是原始内容。 */
@@ -114,8 +124,16 @@ public final class SkillPackageValidator {
         Map<String, byte[]> rawFiles = readAndEnforceLimits(zipBytes); // 步骤 1(含内联的第 2 步路径/符号链接校验)
         Map<String, byte[]> withoutJunk = stripJunk(rawFiles); // 步骤 3
         Map<String, byte[]> canonical = stripTopLevelWrapper(withoutJunk); // 步骤 4
-        validateStructure(canonical); // 步骤 5(含剥壳后的目录深度校验)
-        ParsedFrontmatterFields frontmatter = parseFrontmatter(canonical.get(SKILL_MD)); // 步骤 6
+        PackageKind kind = PackageKind.detect(canonical, "");
+        validateStructure(canonical, kind);
+        ParsedFrontmatterFields frontmatter;
+        if (kind == PackageKind.SKILL) {
+            frontmatter = parseFrontmatter(canonical.get(SKILL_MD));
+        } else {
+            validatePluginPaths(canonical.keySet());
+            PluginPackage.Metadata metadata = PluginPackage.metadata(canonical, kind, requirePluginJson());
+            frontmatter = new ParsedFrontmatterFields(metadata.name(), metadata.description(), List.of());
+        }
         String contentDigest = computeContentDigest(canonical); // 步骤 7,在改名之前算
 
         String readmeContent = canonical.containsKey(README_MD)
@@ -135,6 +153,31 @@ public final class SkillPackageValidator {
     }
 
     /** 第 9~11 步:改写 frontmatter 的 name -&gt; 按最终 name 重新打包 -&gt; 算最终 zip 的 sha256。 */
+    public RepackagedArtifact repackage(ParsedSkillPackage parsed, SkillName finalName, String version) {
+        if (parsed.packageKind() == PackageKind.SKILL) {
+            return repackage(parsed, finalName);
+        }
+        Map<String, byte[]> files = new TreeMap<>(parsed.files());
+        PluginPackage.prepareMarketplace(files, parsed.packageKind(), finalName.value(), version, requirePluginJson());
+        validateStructure(files, parsed.packageKind());
+        validatePluginPaths(files.keySet());
+        if (files.size() > limits.maxEntryCount()) {
+            throw invalid(CODE_TOO_MANY_ENTRIES, "生成插件市场后的条目数超过上限 " + limits.maxEntryCount());
+        }
+        if (files.values().stream().mapToLong(bytes -> bytes.length).sum() > limits.maxUnpackedBytes()) {
+            throw invalid(CODE_TOO_LARGE, "生成插件市场后的解压大小超过上限 " + limits.maxUnpackedBytes());
+        }
+        byte[] zipBytes = buildZip(files, null, finalName.value());
+        return new RepackagedArtifact(zipBytes, Sha256.hex(zipBytes), parsed.description(), files.size());
+    }
+
+    private PluginPackage.Json requirePluginJson() {
+        if (pluginJson == null) {
+            throw PluginPackage.invalid("此入口未配置插件包校验");
+        }
+        return pluginJson;
+    }
+
     public RepackagedArtifact repackage(ParsedSkillPackage parsed, SkillName finalName) {
         byte[] originalSkillMd = parsed.skillMdBytes();
         if (originalSkillMd == null) {
@@ -144,7 +187,7 @@ public final class SkillPackageValidator {
                 rewriteFrontmatterName(new String(originalSkillMd, StandardCharsets.UTF_8), finalName.value());
         byte[] zipBytes = buildZip(parsed.files(), rewrittenSkillMd, finalName.value());
         String sha256 = Sha256.hex(zipBytes);
-        return new RepackagedArtifact(zipBytes, sha256, rewrittenSkillMd);
+        return new RepackagedArtifact(zipBytes, sha256, rewrittenSkillMd, parsed.fileCount());
     }
 
     // ------------------------------------------------------------------
@@ -278,7 +321,7 @@ public final class SkillPackageValidator {
      * {@code SKILL.md},则剥掉这一层;否则不剥,留给步骤 5 的结构校验去报错。
      */
     private Map<String, byte[]> stripTopLevelWrapper(Map<String, byte[]> withoutJunk) {
-        if (withoutJunk.isEmpty()) {
+        if (withoutJunk.isEmpty() || PackageKind.detect(withoutJunk, "") != PackageKind.SKILL) {
             return withoutJunk;
         }
         String commonTopDir = null;
@@ -296,7 +339,8 @@ public final class SkillPackageValidator {
             }
         }
         String wrapperSkillMdPath = commonTopDir + "/" + SKILL_MD;
-        if (!withoutJunk.containsKey(wrapperSkillMdPath)) {
+        if (!withoutJunk.containsKey(wrapperSkillMdPath)
+                && PackageKind.detect(withoutJunk, commonTopDir + "/") == PackageKind.SKILL) {
             return withoutJunk;
         }
 
@@ -333,15 +377,43 @@ public final class SkillPackageValidator {
      * <p>换句话说,这条规则的全部收益是"包看起来整洁",代价是平台装不了真实的 skill。而流通性正是这个
      * 平台唯一的价值,所以这笔交易怎么算都不划算。
      */
-    private void validateStructure(Map<String, byte[]> canonical) {
-        if (!canonical.containsKey(SKILL_MD)) {
-            throw invalid(CODE_STRUCTURE_INVALID, "包内缺少顶层 SKILL.md");
+    private void validateStructure(Map<String, byte[]> canonical, PackageKind kind) {
+        if (kind == PackageKind.SKILL && !canonical.containsKey(SKILL_MD)) {
+            throw invalid(CODE_STRUCTURE_INVALID, "包内缺少顶层 SKILL.md 或插件清单");
         }
         for (String path : canonical.keySet()) {
             int depth = countSlashes(path);
             if (depth > limits.maxPathDepth()) {
                 throw invalid(CODE_PATH_TOO_DEEP, "目录深度超过上限 " + limits.maxPathDepth() + ": " + path);
             }
+        }
+    }
+
+    private void validatePluginPaths(Set<String> filePaths) {
+        Set<String> files = new HashSet<>();
+        Set<String> directories = new HashSet<>();
+        for (String path : filePaths) {
+            validatePathSafety(path);
+            String portable = path.toLowerCase(Locale.ROOT);
+            if (portable.contains("\\") || portable.contains(":") || !files.add(portable)) {
+                throw invalid(CODE_PATH_UNSAFE, "插件文件路径不可移植或重复: " + path);
+            }
+            String[] segments = portable.split("/", -1);
+            String prefix = "";
+            for (int i = 0; i < segments.length; i++) {
+                String segment = segments[i];
+                if (segment.isBlank() || segment.endsWith(".") || segment.endsWith(" ")) {
+                    throw invalid(CODE_PATH_UNSAFE, "插件文件路径包含不支持的路径段: " + path);
+                }
+                prefix += segment;
+                if (i < segments.length - 1) {
+                    directories.add(prefix);
+                    prefix += "/";
+                }
+            }
+        }
+        if (files.stream().anyMatch(directories::contains)) {
+            throw invalid(CODE_PATH_UNSAFE, "插件包中有文件与目录使用了相同路径");
         }
     }
 
@@ -507,7 +579,7 @@ public final class SkillPackageValidator {
         try (ZipOutputStream zos = new ZipOutputStream(buffer, StandardCharsets.UTF_8)) {
             for (Map.Entry<String, byte[]> entry : files.entrySet()) {
                 String relativePath = entry.getKey();
-                byte[] content = relativePath.equals(SKILL_MD)
+                byte[] content = rewrittenSkillMd != null && relativePath.equals(SKILL_MD)
                         ? rewrittenSkillMd.getBytes(StandardCharsets.UTF_8)
                         : entry.getValue();
                 zos.putNextEntry(new ZipEntry(finalName + "/" + relativePath));

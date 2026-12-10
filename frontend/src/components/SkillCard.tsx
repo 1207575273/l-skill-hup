@@ -88,7 +88,12 @@ export function SkillCard({
             <p className="truncate text-xs text-gray-500 dark:text-gray-400">{skill.name}</p>
           </div>
         </div>
-        <CertificationBadge certification={skill.certification} />
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <CertificationBadge certification={skill.certification} />
+          {!!skill.pluginClients?.length && (
+            <span className="text-xs text-gray-500 dark:text-gray-400">插件</span>
+          )}
+        </div>
       </div>
 
       {/* 固定两行高度:摘要长短不一时,卡片之间的后续内容才不会错位 */}

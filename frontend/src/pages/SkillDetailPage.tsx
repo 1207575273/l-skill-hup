@@ -116,6 +116,7 @@ export default function SkillDetailPage() {
   // 下载接口按**版本号**定位(与安装脚本、认证接口一致),而选中态存的是 versionId,
   // 所以这里要回查一次。版本列表还没加载完时回落到最新版 —— 详情响应里自带它的版本号。
   const selectedVersion = versions.find((item) => item.id === effectiveVersionId)
+  const pluginClients = (selectedVersion ?? latestVersion)?.pluginClients
   // 按 skillId 判断即可:购物车对同一个 skill 只保留一项(store 的 addItem 就是按 skillId 去重的),
   // 换版本不会变成两项。
   const inInstallCart = cartItems.some((item) => item.skillId === skill.id)
@@ -221,7 +222,11 @@ export default function SkillDetailPage() {
 
         {latestVersion && effectiveVersionId !== null && (
           <div className="flex items-center gap-2">
-            <QuickInstallMenu skillId={skill.id} versionId={effectiveVersionId} />
+            <QuickInstallMenu
+              skillId={skill.id}
+              versionId={effectiveVersionId}
+              pluginClients={pluginClients}
+            />
             {/*
               详情页加入安装单用的是**当前选中的版本**,不是最新版 —— 用户特意翻到 1.0.3 再点"加入",
               安装单里却躺着最新版,那是最难察觉的一类错。列表页没有版本选择,所以那边用 latestVersionId。
@@ -234,6 +239,7 @@ export default function SkillDetailPage() {
                   skillId: skill.id,
                   versionId: effectiveVersionId,
                   skillDisplayName: skill.displayName,
+                  ...(pluginClients?.length ? { pluginClients } : {}),
                 })
               }
             >
@@ -253,6 +259,15 @@ export default function SkillDetailPage() {
               size="sm"
             />
           </div>
+        )}
+        {!!pluginClients?.length && (
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            原生插件 ·{' '}
+            {pluginClients
+              .map((client) => (client === 'claude' ? 'Claude Code' : 'Codex'))
+              .join(' / ')}
+            。 快速接入需要对应客户端的 CLI。下载 ZIP 后也可解压并将目录添加为本地插件市场。
+          </p>
         )}
       </header>
 

@@ -8,4 +8,4 @@ package com.landray.skillhub.domain.model;
  * 必须紧挨着"这份字节最终长什么样"的那段代码,分开写容易在两处的字节不完全一致时(例如中间被别的逻辑改了一次
  * 编码)产生一个校验着"另一份内容"的哈希,那种 bug 极难被发现。
  */
-public record RepackagedArtifact(byte[] zipBytes, String sha256, String rewrittenSkillMdContent) {}
+public record RepackagedArtifact(byte[] zipBytes, String sha256, String rewrittenSkillMdContent, int fileCount) {}

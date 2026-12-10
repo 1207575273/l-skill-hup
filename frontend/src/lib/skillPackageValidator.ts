@@ -10,6 +10,7 @@
  * 返回结构化的 `PackageValidationReport`(通过 / 违反哪几条、具体是哪个文件),
  * 而不是一个 boolean —— 上传页要靠它告诉作者包哪里不合规。
  */
+import { PLUGIN_MANIFESTS, readPluginMetadata } from './pluginPackage'
 import { parseSkillFrontmatter } from './skillFrontmatter'
 import { exceedsCompressionRatioLimit, SKILL_PACKAGE_LIMITS } from './skillPackageLimits'
 import { assessPackagePath, pathDepth, resolvePackageRoot, stripRoot } from './skillPackagePath'
@@ -79,9 +80,9 @@ export async function validateSkillPackage(
 
   const root = resolvePackageRoot(relevantEntries.map((entry) => entry.path))
   let unpackedBytes = 0
-  let hasSkillMd = false
   let hasReadme = false
   let skillMdEntry: PackageEntry | null = null
+  const pluginEntries = new Map<string, PackageEntry>()
 
   for (const entry of relevantEntries) {
     unpackedBytes += entry.size
@@ -110,8 +111,10 @@ export async function validateSkillPackage(
     const isTopLevelFile = segments.length === 1
 
     if (isTopLevelFile && topLevelName === SKILL_MD_FILE_NAME) {
-      hasSkillMd = true
       skillMdEntry = entry
+    }
+    if (PLUGIN_MANIFESTS.includes(relativePath)) {
+      pluginEntries.set(relativePath, entry)
     }
     if (isTopLevelFile && topLevelName === README_FILE_NAME) {
       hasReadme = true
@@ -135,14 +138,29 @@ export async function validateSkillPackage(
     })
   }
 
-  if (!hasSkillMd) {
+  let parsed: SkillFrontmatterData | null = null
+  if (pluginEntries.size > 0) {
+    try {
+      parsed = await readPluginMetadata(
+        PLUGIN_MANIFESTS.flatMap((path) => {
+          const entry = pluginEntries.get(path)
+          return entry ? [entry] : []
+        }),
+      )
+    } catch (error) {
+      violations.push({
+        code: 'PLUGIN_MANIFEST_INVALID',
+        message: error instanceof Error ? error.message : '无法读取插件清单',
+      })
+    }
+  } else if (skillMdEntry) {
+    parsed = await readSkillMdFrontmatter(skillMdEntry, violations)
+  } else {
     violations.push({
       code: 'SKILL_MD_MISSING',
-      message: `包内缺少 ${SKILL_MD_FILE_NAME}`,
+      message: `包内缺少 ${SKILL_MD_FILE_NAME} 或插件清单`,
     })
   }
-
-  const parsed = skillMdEntry ? await readSkillMdFrontmatter(skillMdEntry, violations) : null
 
   return {
     valid: violations.length === 0,

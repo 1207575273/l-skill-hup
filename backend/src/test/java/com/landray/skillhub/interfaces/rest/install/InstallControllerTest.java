@@ -85,7 +85,7 @@ class InstallControllerTest {
                 .andExpect(jsonPath("$.powerShellCommand")
                         .value("irm http://localhost:18080/skillhub/i/sample-token.ps1 | iex"))
                 .andExpect(jsonPath("$.bashCommand")
-                        .value("curl -fsSL http://localhost:18080/skillhub/i/sample-token.sh | sh"));
+                        .value("curl -fsSL http://localhost:18080/skillhub/i/sample-token.sh | bash"));
 
         verify(installApplicationService)
                 .createBundle(List.of(new InstallItem(1L, 10L)), "claude", "global", null);

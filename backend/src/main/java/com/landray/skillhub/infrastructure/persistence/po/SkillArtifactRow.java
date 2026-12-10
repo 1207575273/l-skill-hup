@@ -1,6 +1,7 @@
 package com.landray.skillhub.infrastructure.persistence.po;
 
 import com.landray.skillhub.domain.model.Certification;
+import com.landray.skillhub.domain.model.PackageKind;
 import com.landray.skillhub.domain.model.SkillStatus;
 
 /**
@@ -21,4 +22,5 @@ public record SkillArtifactRow(
         long sizeBytes,
         SkillStatus skillStatus,
         Certification certification,
-        String certifyNote) {}
+        String certifyNote,
+        PackageKind packageKind) {}

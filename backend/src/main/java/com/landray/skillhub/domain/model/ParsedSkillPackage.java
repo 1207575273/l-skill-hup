@@ -32,6 +32,10 @@ public record ParsedSkillPackage(
         allowedTools = allowedTools == null ? List.of() : List.copyOf(allowedTools);
     }
 
+    public PackageKind packageKind() {
+        return PackageKind.detect(files, "");
+    }
+
     /** {@code files} 里是否有顶层 {@code README.md}——precheck 响应的 {@code hasReadme} 字段直接取它。 */
     public boolean hasReadme() {
         return readmeContent != null;

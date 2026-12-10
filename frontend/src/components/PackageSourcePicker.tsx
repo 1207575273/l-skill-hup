@@ -78,7 +78,9 @@ export function PackageSourcePicker({ onSelect, disabled = false }: PackageSourc
         >
           选择文件夹
         </label>
-        <p className="text-center text-xs text-gray-400">整个 skill 目录,含 SKILL.md</p>
+        <p className="text-center text-xs text-gray-400">
+          含 SKILL.md 或 Claude Code / Codex 插件清单的目录
+        </p>
         <input
           ref={directoryInputRef}
           id="upload-directory-input"
